@@ -1,0 +1,29 @@
+name: Managed policies
+on:
+  schedule:
+    - cron: "23 9 1 * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write # OIDC
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          check-latest: true
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_FIXTURES_ROLE_ARN }}
+          aws-region: us-east-1
+      - run: make update-fixtures
+      - name: Check that fixtures were downloaded
+        run: |
+          count=$(find policy/test_fixtures/managed-policies -name '*.json' | wc -l)
+          echo "Downloaded $count policies"
+          test "$count" -gt 0
+      - run: make test
