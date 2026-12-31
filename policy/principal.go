@@ -1,6 +1,9 @@
 package policy
 
-import "encoding/json"
+import (
+	"bytes"
+	"encoding/json"
+)
 
 const (
 	PrincipalAll = "*"
@@ -120,31 +123,44 @@ func (p *Principal) UnmarshalJSON(data []byte) error {
 	}
 	str, ok := tmp.(string)
 	if ok {
-		p.str = str
+		*p = Principal{str: str}
 		return nil
 	}
 	principal := &principal{}
-	err = json.Unmarshal(data, principal)
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	err = decoder.Decode(principal)
 	if err != nil {
 		return err
 	}
-	p.principal = principal
+	*p = Principal{principal: principal}
 	return nil
 }
 
 func (p *Principal) MarshalJSON() ([]byte, error) {
+	buf := bytes.Buffer{}
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	var v any = p.principal
 	if p.str != "" {
-		return json.Marshal(p.str)
+		v = p.str
 	}
-	return json.Marshal(p.principal)
+	err := enc.Encode(v)
+	return bytes.TrimSpace(buf.Bytes()), err
 }
 
 // Kinds returns the kinds of the Principal.
 func (p *Principal) Kinds() []string {
-	if p.str != "" {
+	if p == nil {
+		return []string{}
+	}
+	if p.str == PrincipalAll {
 		return []string{PrincipalKindAll}
 	}
 	resp := []string{}
+	if p.principal == nil {
+		return resp
+	}
 	if p.principal.AWS != nil {
 		resp = append(resp, PrincipalKindAWS)
 	}
@@ -162,7 +178,7 @@ func (p *Principal) Kinds() []string {
 
 // AWS returns the AWS accounts of the Principal.
 func (p *Principal) AWS() *StringOrSlice {
-	if p.principal == nil {
+	if p == nil || p.principal == nil {
 		return nil
 	}
 	return p.principal.AWS
@@ -170,7 +186,7 @@ func (p *Principal) AWS() *StringOrSlice {
 
 // CanonicalUser returns the canonical users of the Principal.
 func (p *Principal) CanonicalUser() *StringOrSlice {
-	if p.principal == nil {
+	if p == nil || p.principal == nil {
 		return nil
 	}
 	return p.principal.CanonicalUser
@@ -178,7 +194,7 @@ func (p *Principal) CanonicalUser() *StringOrSlice {
 
 // Federated returns the federated users of the Principal.
 func (p *Principal) Federated() *StringOrSlice {
-	if p.principal == nil {
+	if p == nil || p.principal == nil {
 		return nil
 	}
 	return p.principal.Federated
@@ -186,7 +202,7 @@ func (p *Principal) Federated() *StringOrSlice {
 
 // Service returns the services of the Principal.
 func (p *Principal) Service() *StringOrSlice {
-	if p.principal == nil {
+	if p == nil || p.principal == nil {
 		return nil
 	}
 	return p.principal.Service

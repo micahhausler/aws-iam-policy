@@ -19,19 +19,20 @@ const (
 // instead of a slice.
 func NewStringOrSlice(singular bool, values ...string) *StringOrSlice {
 	return &StringOrSlice{
-		values:   values,
+		values:   slices.Clone(values),
 		singular: singular,
 	}
 }
 
 // StringOrSlice is a type that can hold a string or a slice of strings.
-// When unarshalling JSON, it will preserve whether the original value was
-// a singular string or a slice of strings.
+// When unmarshalling JSON, it will preserve whether the original value was
+// a single string or a slice of strings.
 type StringOrSlice struct {
 	values   []string
 	singular bool
 }
 
+// Add appends values to the StringOrSlice.
 func (s *StringOrSlice) Add(value ...string) {
 	s.values = append(s.values, value...)
 	if len(s.values) != 1 {
@@ -53,15 +54,13 @@ func (s *StringOrSlice) UnmarshalJSON(data []byte) error {
 				return errors.New(ErrorInvalidStringSlice)
 			}
 			values = append(values, item.(string))
-			s.singular = false
 		}
-		s.values = values
+		*s = StringOrSlice{values: values}
 		return nil
 	}
 	theString, ok := tmp.(string)
 	if ok {
-		s.values = []string{theString}
-		s.singular = true
+		*s = StringOrSlice{values: []string{theString}, singular: true}
 		return nil
 	}
 	return errors.New(ErrorInvalidStringOrSlice)
@@ -76,19 +75,26 @@ func (s *StringOrSlice) MarshalJSON() ([]byte, error) {
 		err := enc.Encode(s.values[0])
 		return []byte(strings.TrimSpace(buf.String())), err
 	}
-	err := enc.Encode(s.values)
+	values := s.values
+	if values == nil {
+		values = []string{}
+	}
+	err := enc.Encode(values)
 	return []byte(strings.TrimSpace(buf.String())), err
 }
 
 // Values returns the values of the StringOrSlice.
 func (s *StringOrSlice) Values() []string {
+	if s == nil {
+		return nil
+	}
 	return s.values
 }
 
-// Singular returns true if the StringOrSlice is a singular value and has zero
+// IsSingular returns true if the StringOrSlice is a singular value and has zero
 // or one value.
 func (s *StringOrSlice) IsSingular() bool {
-	return s.singular && len(s.values) <= 1
+	return s != nil && s.singular && len(s.values) <= 1
 }
 
 // Equal returns true if the StringOrSlice is equal to the given StringOrSlice.

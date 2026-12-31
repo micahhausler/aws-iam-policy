@@ -16,7 +16,10 @@ const (
 )
 
 func TestManagedPolicies(t *testing.T) {
-	fs.WalkDir(os.DirFS(fixtureDir), ".", func(path string, d fs.DirEntry, err error) error {
+	if files, _ := filepath.Glob(filepath.Join(fixtureDir, "*.json")); len(files) == 0 {
+		t.Skip("no fixtures; run make update-fixtures")
+	}
+	err := fs.WalkDir(os.DirFS(fixtureDir), ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -28,6 +31,9 @@ func TestManagedPolicies(t *testing.T) {
 		})
 		return nil
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 func HelperTestPolicy(t *testing.T, path string) {
@@ -54,7 +60,6 @@ func HelperTestPolicy(t *testing.T, path string) {
 
 	// Now we re-marshal the policy to make sure it's the same
 	newb, err := json.MarshalIndent(policy, "", "  ")
-	// newb, err := json.Marshal(policy, )
 	if err != nil {
 		t.Fatal(err)
 	}
