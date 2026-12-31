@@ -44,14 +44,14 @@ func (p *Policy) Equal(other *Policy) bool {
 
 // Statement is a single statement in a policy document.
 type Statement struct {
-	Action       *StringOrSlice                        `json:"Action,omitempty"`
+	Action       *StringOrSlice                        `json:"Action,omitzero"`
 	Condition    map[string]map[string]*ConditionValue `json:"Condition,omitempty"`
 	Effect       string                                `json:"Effect"`
-	NotAction    *StringOrSlice                        `json:"NotAction,omitempty"`
-	NotResource  *StringOrSlice                        `json:"NotResource,omitempty"`
-	Principal    *Principal                            `json:"Principal,omitempty"`
-	NotPrincipal *Principal                            `json:"NotPrincipal,omitempty"`
-	Resource     *StringOrSlice                        `json:"Resource,omitempty"`
+	NotAction    *StringOrSlice                        `json:"NotAction,omitzero"`
+	NotResource  *StringOrSlice                        `json:"NotResource,omitzero"`
+	Principal    *Principal                            `json:"Principal,omitzero"`
+	NotPrincipal *Principal                            `json:"NotPrincipal,omitzero"`
+	Resource     *StringOrSlice                        `json:"Resource,omitzero"`
 	Sid          string                                `json:"Sid,omitempty"`
 }
 
@@ -135,7 +135,6 @@ func (s *StatementOrSlice) UnmarshalJSON(data []byte) error {
 	}
 	_, ok := tmp.([]interface{})
 	if ok {
-		// TODO: can we avoid strict decoding and defer to the outer
 		values := []Statement{}
 		decoder := json.NewDecoder(bytes.NewReader(data))
 		decoder.DisallowUnknownFields()

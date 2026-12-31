@@ -68,4 +68,5 @@ func HelperTestPolicy(t *testing.T, path string) {
 		t.Fatalf("Serialized policy differed:\n%s", cmp.Diff(string(b), string(newb)))
 	}
 
+	checkV2RoundTrip(t, b)
 }

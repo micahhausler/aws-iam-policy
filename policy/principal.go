@@ -210,10 +210,10 @@ func (p *Principal) Service() *StringOrSlice {
 
 // principal is a json-serializable type in a policy document.
 type principal struct {
-	AWS           *StringOrSlice `json:"AWS,omitempty"`
-	CanonicalUser *StringOrSlice `json:"CanonicalUser,omitempty"`
-	Federated     *StringOrSlice `json:"Federated,omitempty"`
-	Service       *StringOrSlice `json:"Service,omitempty"`
+	AWS           *StringOrSlice `json:"AWS,omitzero"`
+	CanonicalUser *StringOrSlice `json:"CanonicalUser,omitzero"`
+	Federated     *StringOrSlice `json:"Federated,omitzero"`
+	Service       *StringOrSlice `json:"Service,omitzero"`
 }
 
 func (p *principal) AddAWS(aws ...string) {

@@ -57,6 +57,7 @@ func TestParseValidS3BucketPolicy(t *testing.T) {
 				t.Fatalf("Serialized policy differed:\n%s", cmp.Diff(string(b), string(newb)))
 			}
 
+			checkV2RoundTrip(t, b)
 		})
 	}
 }

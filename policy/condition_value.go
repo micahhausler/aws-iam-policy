@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
-	"strings"
 )
 
 const (
@@ -136,6 +135,11 @@ func (c *ConditionValue) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return err
 	}
+	return c.set(tmp)
+}
+
+// set replaces c with a decoded JSON value.
+func (c *ConditionValue) set(tmp any) error {
 	theString, ok := tmp.(string)
 	if ok {
 		*c = ConditionValue{strValues: []string{theString}, singular: true}
@@ -191,41 +195,36 @@ func (c *ConditionValue) MarshalJSON() ([]byte, error) {
 	buf := bytes.Buffer{}
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
-	var err error
+	err := enc.Encode(c.value())
+	return bytes.TrimSpace(buf.Bytes()), err
+}
+
+// value returns the Go value that c marshals as.
+func (c *ConditionValue) value() any {
 	if c.singular {
 		if len(c.strValues) == 1 {
-			err = enc.Encode(c.strValues[0])
-			goto eoCV
+			return c.strValues[0]
 		}
 		if len(c.boolValues) == 1 {
-			err = enc.Encode(c.boolValues[0])
-			goto eoCV
+			return c.boolValues[0]
 		}
 		if len(c.numValues) == 1 {
-			err = enc.Encode(c.numValues[0])
-			goto eoCV
+			return c.numValues[0]
 		}
 	}
 	if c.order != nil {
-		err = enc.Encode(c.mixedValues())
-		goto eoCV
+		return c.mixedValues()
 	}
 	if len(c.strValues) > 0 {
-		err = enc.Encode(c.strValues)
-		goto eoCV
+		return c.strValues
 	}
 	if len(c.boolValues) > 0 {
-		err = enc.Encode(c.boolValues)
-		goto eoCV
+		return c.boolValues
 	}
-	if c.numValues == nil {
-		err = enc.Encode([]float64{})
-		goto eoCV
+	if len(c.numValues) > 0 {
+		return c.numValues
 	}
-	err = enc.Encode(c.numValues)
-
-eoCV:
-	return []byte(strings.TrimSpace(buf.String())), err
+	return []string{}
 }
 
 // mixedValues returns the values of a mixed-type slice in their original order.
