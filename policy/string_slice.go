@@ -46,6 +46,11 @@ func (s *StringOrSlice) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return err
 	}
+	return s.set(tmp)
+}
+
+// set replaces s with a decoded JSON value.
+func (s *StringOrSlice) set(tmp any) error {
 	slice, ok := tmp.([]interface{})
 	if ok {
 		values := []string{}
