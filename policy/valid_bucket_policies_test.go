@@ -33,7 +33,6 @@ func TestParseValidS3BucketPolicy(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			// b, _ := json.Marshal(policyIface,)
 			decoder := json.NewDecoder(bytes.NewBuffer(b))
 			decoder.DisallowUnknownFields()
 			policy := &Policy{}
@@ -51,7 +50,6 @@ func TestParseValidS3BucketPolicy(t *testing.T) {
 
 			// Now we re-marshal the policy to make sure it's the same
 			newb, err := json.MarshalIndent(policy, "", "  ")
-			// newb, err := json.Marshal(policy, )
 			if err != nil {
 				t.Fatal(err)
 			}

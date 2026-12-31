@@ -1,6 +1,7 @@
 package policy
 
 import (
+	"encoding/json"
 	"testing"
 )
 
@@ -226,8 +227,8 @@ func TestPrincipalInvalidJSON(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var got Principal
 			err := got.UnmarshalJSON([]byte(tc.in))
-			if err != nil && err.Error() != tc.want {
-				t.Errorf("got '%s', want '%s'", err.Error(), tc.want)
+			if err == nil || err.Error() != tc.want {
+				t.Errorf("got '%v', want '%s'", err, tc.want)
 			}
 		})
 	}
@@ -375,4 +376,17 @@ func TestPrincipalNullAccessor(t *testing.T) {
 		})
 	}
 
+}
+
+func TestPrincipalUnknownKey(t *testing.T) {
+	var p Principal
+	if err := json.Unmarshal([]byte(`{"AWSX":"1"}`), &p); err == nil {
+		t.Error("expected an error for an unknown principal key")
+	}
+}
+
+func TestZeroPrincipalKinds(t *testing.T) {
+	if got := (&Principal{}).Kinds(); len(got) != 0 {
+		t.Errorf("got %v, want no kinds", got)
+	}
 }

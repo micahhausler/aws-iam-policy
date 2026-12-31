@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 )
 
@@ -17,7 +18,7 @@ const (
 // instead of a slice.
 func NewConditionValueString(singular bool, values ...string) *ConditionValue {
 	return &ConditionValue{
-		strValues: values,
+		strValues: slices.Clone(values),
 		singular:  singular,
 	}
 }
@@ -27,22 +28,22 @@ func NewConditionValueString(singular bool, values ...string) *ConditionValue {
 // instead of a slice.
 func NewConditionValueBool(singular bool, values ...bool) *ConditionValue {
 	return &ConditionValue{
-		boolValues: values,
+		boolValues: slices.Clone(values),
 		singular:   singular,
 	}
 }
 
 // NewConditionValueFloat creates a new ConditionValue. If singular is true and
 // there is only one element, the structure will be marshaled as an float64
-// instead of a slice.
+// instead of a slice. Integers beyond 2^53 lose precision.
 func NewConditionValueFloat(singular bool, values ...float64) *ConditionValue {
 	return &ConditionValue{
-		numValues: values,
+		numValues: slices.Clone(values),
 		singular:  singular,
 	}
 }
 
-// ConditionValue is a type that can hold an indivual or slice of string, bool or float64.
+// ConditionValue is a type that can hold an individual or slice of string, bool or float64.
 // When unarshalling JSON, it will preserve whether the original value was
 // singular or a slice.
 type ConditionValue struct {
@@ -50,10 +51,23 @@ type ConditionValue struct {
 	boolValues []bool
 	numValues  []float64
 	singular   bool
+	// element types of a mixed-type slice, in order
+	order []valueKind
 }
+
+type valueKind uint8
+
+const (
+	stringKind valueKind = iota
+	boolKind
+	floatKind
+)
 
 // Equal returns true if the ConditionValue is equal to the other ConditionValue.
 func (c *ConditionValue) Equal(other *ConditionValue) bool {
+	if c == nil || other == nil {
+		return c == other
+	}
 	return slicesEqualSorted(c.strValues, other.strValues) &&
 		slicesEqualSorted(boolsToInts(c.boolValues), boolsToInts(other.boolValues)) &&
 		slicesEqualSorted(c.numValues, other.numValues)
@@ -71,13 +85,13 @@ func boolsToInts(b []bool) []int {
 	return out
 }
 
-// AddStrings adds a slice of strings to the ConditionValue. If the
+// AddString adds a slice of strings to the ConditionValue. If the
 // ConditionValue already has bools or floats, an error is returned.
 func (c *ConditionValue) AddString(values ...string) error {
 	if len(c.boolValues) > 0 {
-		return errors.New("Cannot add strings, ConditionValue has existing bools")
+		return errors.New("cannot add strings, ConditionValue has existing bools")
 	} else if len(c.numValues) > 0 {
-		return errors.New("Cannot add strings, ConditionValue has existing floats")
+		return errors.New("cannot add strings, ConditionValue has existing floats")
 	}
 	c.strValues = append(c.strValues, values...)
 	if len(c.strValues) > 1 {
@@ -90,9 +104,9 @@ func (c *ConditionValue) AddString(values ...string) error {
 // ConditionValue already has strings or floats, an error is returned.
 func (c *ConditionValue) AddBool(values ...bool) error {
 	if len(c.strValues) > 0 {
-		return errors.New("Cannot add bools, ConditionValue has existing strings")
+		return errors.New("cannot add bools, ConditionValue has existing strings")
 	} else if len(c.numValues) > 0 {
-		return errors.New("Cannot add bools, ConditionValue has existing floats")
+		return errors.New("cannot add bools, ConditionValue has existing floats")
 	}
 	c.boolValues = append(c.boolValues, values...)
 	if len(c.boolValues) > 1 {
@@ -105,9 +119,9 @@ func (c *ConditionValue) AddBool(values ...bool) error {
 // ConditionValue already has strings or bools, an error is returned.
 func (c *ConditionValue) AddFloat(values ...float64) error {
 	if len(c.strValues) > 0 {
-		return errors.New("Cannot add floats, ConditionValue has existing strings")
+		return errors.New("cannot add floats, ConditionValue has existing strings")
 	} else if len(c.boolValues) > 0 {
-		return errors.New("Cannot add floats, ConditionValue has existing bools")
+		return errors.New("cannot add floats, ConditionValue has existing bools")
 	}
 	c.numValues = append(c.numValues, values...)
 	if len(c.numValues) > 1 {
@@ -124,20 +138,17 @@ func (c *ConditionValue) UnmarshalJSON(data []byte) error {
 	}
 	theString, ok := tmp.(string)
 	if ok {
-		c.strValues = []string{theString}
-		c.singular = true
+		*c = ConditionValue{strValues: []string{theString}, singular: true}
 		return nil
 	}
 	theBool, ok := tmp.(bool)
 	if ok {
-		c.boolValues = []bool{theBool}
-		c.singular = true
+		*c = ConditionValue{boolValues: []bool{theBool}, singular: true}
 		return nil
 	}
 	theFloat, ok := tmp.(float64)
 	if ok {
-		c.numValues = []float64{theFloat}
-		c.singular = true
+		*c = ConditionValue{numValues: []float64{theFloat}, singular: true}
 		return nil
 	}
 
@@ -146,22 +157,30 @@ func (c *ConditionValue) UnmarshalJSON(data []byte) error {
 		strValues := []string{}
 		boolValues := []bool{}
 		numValues := []float64{}
+		order := []valueKind{}
 		for _, item := range slice {
-			switch item.(type) {
+			switch item := item.(type) {
 			case string:
-				strValues = append(strValues, item.(string))
+				strValues = append(strValues, item)
+				order = append(order, stringKind)
 			case bool:
-				boolValues = append(boolValues, item.(bool))
+				boolValues = append(boolValues, item)
+				order = append(order, boolKind)
 			case float64: // all numbers are float64
-				numValues = append(numValues, item.(float64))
+				numValues = append(numValues, item)
+				order = append(order, floatKind)
 			default:
 				return errors.New(ErrorInvalidConditionValueSlice)
 			}
-			c.singular = false
 		}
+		// an empty slice leaves singular unset
+		*c = ConditionValue{}
 		c.strValues = strValues
 		c.boolValues = boolValues
 		c.numValues = numValues
+		if len(strValues) != len(order) && len(boolValues) != len(order) && len(numValues) != len(order) {
+			c.order = order
+		}
 		return nil
 	}
 
@@ -174,18 +193,22 @@ func (c *ConditionValue) MarshalJSON() ([]byte, error) {
 	enc.SetEscapeHTML(false)
 	var err error
 	if c.singular {
-		if len(c.strValues) > 0 {
+		if len(c.strValues) == 1 {
 			err = enc.Encode(c.strValues[0])
 			goto eoCV
 		}
-		if len(c.boolValues) > 0 {
+		if len(c.boolValues) == 1 {
 			err = enc.Encode(c.boolValues[0])
 			goto eoCV
 		}
-		if len(c.numValues) > 0 {
+		if len(c.numValues) == 1 {
 			err = enc.Encode(c.numValues[0])
 			goto eoCV
 		}
+	}
+	if c.order != nil {
+		err = enc.Encode(c.mixedValues())
+		goto eoCV
 	}
 	if len(c.strValues) > 0 {
 		err = enc.Encode(c.strValues)
@@ -195,19 +218,43 @@ func (c *ConditionValue) MarshalJSON() ([]byte, error) {
 		err = enc.Encode(c.boolValues)
 		goto eoCV
 	}
+	if c.numValues == nil {
+		err = enc.Encode([]float64{})
+		goto eoCV
+	}
 	err = enc.Encode(c.numValues)
 
 eoCV:
 	return []byte(strings.TrimSpace(buf.String())), err
 }
 
+// mixedValues returns the values of a mixed-type slice in their original order.
+func (c *ConditionValue) mixedValues() []any {
+	strs, bools, nums := c.strValues, c.boolValues, c.numValues
+	out := make([]any, 0, len(c.order))
+	for _, kind := range c.order {
+		switch kind {
+		case stringKind:
+			out, strs = append(out, strs[0]), strs[1:]
+		case boolKind:
+			out, bools = append(out, bools[0]), bools[1:]
+		case floatKind:
+			out, nums = append(out, nums[0]), nums[1:]
+		}
+	}
+	return out
+}
+
 // Values returns the values of the ConditionValue.
 func (c *ConditionValue) Values() ([]string, []bool, []float64) {
+	if c == nil {
+		return nil, nil, nil
+	}
 	return c.strValues, c.boolValues, c.numValues
 }
 
 // IsSingular returns true if the ConditionValue is a singular value and has
 // zero or one elements.
 func (c *ConditionValue) IsSingular() bool {
-	return c.singular && (len(c.strValues) <= 1) && (len(c.boolValues) <= 1) && (len(c.numValues) <= 1)
+	return c != nil && c.singular && (len(c.strValues) <= 1) && (len(c.boolValues) <= 1) && (len(c.numValues) <= 1)
 }

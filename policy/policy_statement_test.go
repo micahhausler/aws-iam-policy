@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/google/go-cmp/cmp/cmpopts"
 )
 
 func TestStatementOrSliceConstructor(t *testing.T) {
@@ -216,13 +215,17 @@ func TestStatementOrSliceUnmarshalJSON(t *testing.T) {
 				}
 				return
 			}
+			if tc.wantErr != "" {
+				t.Fatalf("expect error %q, got none", tc.wantErr)
+			}
 			if len(tc.want) != len(s.Values()) {
 				t.Errorf("got '%d', want '%d'", len(s.Values()), len(tc.want))
 				return
 			}
-			if !cmp.Equal(tc.want, s.Values(), cmpopts.IgnoreUnexported(StringOrSlice{}, Principal{})) {
-				t.Errorf("%s", cmp.Diff(tc.want, s.Values(), cmpopts.IgnoreUnexported(StringOrSlice{}, Principal{})))
-				return
+			for i := range tc.want {
+				if got := s.Values()[i]; !tc.want[i].Equal(&got) {
+					t.Errorf("statement %d: got %+v, want %+v", i, got, tc.want[i])
+				}
 			}
 			if tc.wantSingular != s.Singular() {
 				t.Errorf("got '%t', want '%t'", s.Singular(), tc.wantSingular)
@@ -668,5 +671,69 @@ func TestPolicyEqual(t *testing.T) {
 				t.Errorf("got '%t', want '%t'", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestDecodeReplaces(t *testing.T) {
+	for _, in := range []string{
+		`{"Effect":"Allow","Principal":"*","Principal":{"AWS":"1"}}`,
+		`{"Effect":"Allow","Principal":{"AWS":"1"},"Condition":{"K":{"k":"a"}},"Condition":{"K":{"k":true}}}`,
+	} {
+		var s Statement
+		if err := json.Unmarshal([]byte(in), &s); err != nil {
+			t.Fatal(err)
+		}
+		if got := s.Principal.Kinds(); len(got) != 1 || got[0] != PrincipalKindAWS {
+			t.Errorf("got kinds %v", got)
+		}
+	}
+	var s StringOrSlice
+	for _, in := range []string{`"a"`, `[]`} {
+		if err := json.Unmarshal([]byte(in), &s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s.IsSingular() {
+		t.Error("expected an empty slice not to be singular")
+	}
+}
+
+func TestNilAccessors(t *testing.T) {
+	var s Statement
+	var c *ConditionValue
+	str, b, f := c.Values()
+	if s.Action.Values() != nil || s.Action.IsSingular() || s.Principal.AWS() != nil ||
+		s.Principal.CanonicalUser() != nil || s.Principal.Federated() != nil || s.Principal.Service() != nil ||
+		len(s.Principal.Kinds()) != 0 || str != nil || b != nil || f != nil || c.IsSingular() {
+		t.Error("expected zero values from nil receivers")
+	}
+	var ss *StatementOrSlice
+	if ss.Values() != nil || ss.Singular() {
+		t.Error("expected zero values from a nil StatementOrSlice")
+	}
+}
+
+func TestEmptyAndOptional(t *testing.T) {
+	for want, in := range map[string]any{
+		`[]`:               NewStringOrSlice(false),
+		`{"Statement":[]}`: &Policy{Statements: NewStatementOrSlice()},
+	} {
+		out, err := json.Marshal(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(out) != want {
+			t.Errorf("got %s, want %s", out, want)
+		}
+	}
+}
+
+func TestConstructorCopies(t *testing.T) {
+	base := make([]string, 1, 2)
+	a, b := NewStringOrSlice(false, base...), NewStringOrSlice(false, base...)
+	a.Add("x")
+	b.Add("y")
+	if got := a.Values()[1]; got != "x" {
+		t.Errorf("got %q, want x", got)
 	}
 }

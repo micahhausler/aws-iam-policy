@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -26,7 +27,7 @@ const (
 type Policy struct {
 	Id         string            `json:"Id,omitempty"`
 	Statements *StatementOrSlice `json:"Statement"`
-	Version    string            `json:"Version"`
+	Version    string            `json:"Version,omitempty"`
 }
 
 // Equal returns true if the Policy is equal to the other Policy.
@@ -113,12 +114,12 @@ func NewSingularStatementOrSlice(statements Statement) *StatementOrSlice {
 // NewStatementOrSlice creates a new StatementOrSlice with a slice of Statements.
 func NewStatementOrSlice(statements ...Statement) *StatementOrSlice {
 	return &StatementOrSlice{
-		values:   statements,
+		values:   slices.Clone(statements),
 		singular: false,
 	}
 }
 
-// ConditionValue is a value in a condition statement.
+// Add appends statements to the StatementOrSlice.
 func (s *StatementOrSlice) Add(statements ...Statement) {
 	s.values = append(s.values, statements...)
 	if len(s.values) > 1 {
@@ -140,7 +141,7 @@ func (s *StatementOrSlice) UnmarshalJSON(data []byte) error {
 		decoder.DisallowUnknownFields()
 		err = decoder.Decode(&values)
 		if err != nil {
-			return fmt.Errorf("%s: %v", ErrorInvalidStatementSlice, err)
+			return fmt.Errorf("%s: %w", ErrorInvalidStatementSlice, err)
 
 		}
 		s.values = values
@@ -154,7 +155,7 @@ func (s *StatementOrSlice) UnmarshalJSON(data []byte) error {
 		decoder.DisallowUnknownFields()
 		err = decoder.Decode(&value)
 		if err != nil {
-			return fmt.Errorf("%s: %v", ErrorInvalidStatementOrSlice, err)
+			return fmt.Errorf("%s: %w", ErrorInvalidStatementOrSlice, err)
 		}
 		s.values = []Statement{value}
 		s.singular = true
@@ -172,18 +173,25 @@ func (s *StatementOrSlice) MarshalJSON() ([]byte, error) {
 		err := enc.Encode(s.values[0])
 		return []byte(strings.TrimSpace(buf.String())), err
 	}
-	err := enc.Encode(s.values)
+	values := s.values
+	if values == nil {
+		values = []Statement{}
+	}
+	err := enc.Encode(values)
 	return []byte(strings.TrimSpace(buf.String())), err
 }
 
 // Values returns the statement values of the StatementOrSlice.
 func (s *StatementOrSlice) Values() []Statement {
+	if s == nil {
+		return nil
+	}
 	return s.values
 }
 
 // Singular returns true if the StatementOrSlice is a single Statement.
 func (s *StatementOrSlice) Singular() bool {
-	return s.singular
+	return s != nil && s.singular
 }
 
 // Equal returns true if the StatementOrSlice is equal to the other StatementOrSlice.

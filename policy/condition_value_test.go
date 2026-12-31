@@ -1,6 +1,7 @@
 package policy
 
 import (
+	"encoding/json"
 	"errors"
 	"testing"
 )
@@ -242,6 +243,24 @@ func TestConditionValueEqual(t *testing.T) {
 		want bool
 	}{
 		{
+			name: "BothNil",
+			a:    nil,
+			b:    nil,
+			want: true,
+		},
+		{
+			name: "NilReceiver",
+			a:    nil,
+			b:    NewConditionValueString(true, "foo"),
+			want: false,
+		},
+		{
+			name: "NilOther",
+			a:    NewConditionValueString(true, "foo"),
+			b:    nil,
+			want: false,
+		},
+		{
 			name: "EqualStrings",
 			a:    NewConditionValueString(true, "foo"),
 			b:    NewConditionValueString(true, "foo"),
@@ -361,13 +380,13 @@ func TestConditionValueAdd(t *testing.T) {
 			name:    "AddStringFailHasBool",
 			in:      NewConditionValueBool(true, true),
 			addStr:  []string{"test2"},
-			wantErr: errors.New("Cannot add strings, ConditionValue has existing bools"),
+			wantErr: errors.New("cannot add strings, ConditionValue has existing bools"),
 		},
 		{
 			name:    "AddStringFailHasFloat",
 			in:      NewConditionValueFloat(true, 123),
 			addStr:  []string{"test2"},
-			wantErr: errors.New("Cannot add strings, ConditionValue has existing floats"),
+			wantErr: errors.New("cannot add strings, ConditionValue has existing floats"),
 		},
 		{
 			name:     "AddFloatSuccess",
@@ -379,13 +398,13 @@ func TestConditionValueAdd(t *testing.T) {
 			name:     "AddFloatFailHasBool",
 			in:       NewConditionValueBool(true, true),
 			addFloat: []float64{456},
-			wantErr:  errors.New("Cannot add floats, ConditionValue has existing bools"),
+			wantErr:  errors.New("cannot add floats, ConditionValue has existing bools"),
 		},
 		{
 			name:     "AddFloatFailHasString",
 			in:       NewConditionValueString(true, "test"),
 			addFloat: []float64{456},
-			wantErr:  errors.New("Cannot add floats, ConditionValue has existing strings"),
+			wantErr:  errors.New("cannot add floats, ConditionValue has existing strings"),
 		},
 		{
 			name:    "AddBoolSuccess",
@@ -397,13 +416,13 @@ func TestConditionValueAdd(t *testing.T) {
 			name:    "AddBoolFailHasFloat",
 			in:      NewConditionValueFloat(true, 123),
 			addBool: []bool{false},
-			wantErr: errors.New("Cannot add bools, ConditionValue has existing floats"),
+			wantErr: errors.New("cannot add bools, ConditionValue has existing floats"),
 		},
 		{
 			name:    "AddBoolFailHasString",
 			in:      NewConditionValueString(true, "test"),
 			addBool: []bool{false},
-			wantErr: errors.New("Cannot add bools, ConditionValue has existing strings"),
+			wantErr: errors.New("cannot add bools, ConditionValue has existing strings"),
 		},
 	}
 
@@ -432,4 +451,38 @@ func TestConditionValueAdd(t *testing.T) {
 		})
 	}
 
+}
+
+func TestConditionValueMixedRoundTrip(t *testing.T) {
+	for _, in := range []string{`["a",true,1]`, `[1,"a",false,"b",2]`} {
+		var c ConditionValue
+		if err := json.Unmarshal([]byte(in), &c); err != nil {
+			t.Fatal(err)
+		}
+		out, err := json.Marshal(&c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(out) != in {
+			t.Errorf("got %s, want %s", out, in)
+		}
+	}
+}
+
+func TestConditionValueSingularMultiple(t *testing.T) {
+	cases := map[string]*ConditionValue{
+		`["a","b"]`:    NewConditionValueString(true, "a", "b"),
+		`[true,false]`: NewConditionValueBool(true, true, false),
+		`[1,2]`:        NewConditionValueFloat(true, 1, 2),
+		`[]`:           NewConditionValueString(false),
+	}
+	for want, in := range cases {
+		out, err := json.Marshal(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(out) != want {
+			t.Errorf("got %s, want %s", out, want)
+		}
+	}
 }

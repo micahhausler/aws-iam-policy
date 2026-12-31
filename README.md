@@ -95,8 +95,8 @@ Each `true` writes a single value as a string instead of a list.
 
 ## Safety
 
-An unknown field inside a statement is always an error, so a misspelled or new field such as `Actoin` isn't silently dropped.
-Go doesn't pass decoder options such as `DisallowUnknownFields` to a custom `UnmarshalJSON` method ([golang/go#41144](https://github.com/golang/go/issues/41144)), so the package sets that option itself for statements.
+An unknown field inside a statement or its `Principal` is always an error, so a misspelled or new field such as `Actoin` isn't silently dropped.
+Go doesn't pass decoder options such as `DisallowUnknownFields` to a custom `UnmarshalJSON` method ([golang/go#41144](https://github.com/golang/go/issues/41144)), so the package sets that option itself for statements and principals.
 
 `json.Unmarshal` ignores unknown fields at the top level of the policy.
 A program that modifies an existing policy, or reads one it didn't create, should use a decoder with `DisallowUnknownFields` set.
@@ -127,7 +127,7 @@ if err := decoder.Decode(&p); err != nil {
 // json: unknown field "Foo"
 ```
 
-Neither way of decoding reports an unknown principal type inside `Principal`, which is dropped.
+Both ways of decoding report an unknown principal type inside `Principal` as an error.
 
 ## License
 
