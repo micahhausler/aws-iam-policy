@@ -1,0 +1,63 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Read-only IAM role for the aws-iam-policy managed policies workflow
+
+Parameters:
+  CreateOIDCProvider:
+    Type: String
+    Description: Set to false if the account already has the GitHub Actions OIDC provider
+    AllowedValues: ["true", "false"]
+    Default: "true"
+  GitHubSubject:
+    Type: String
+    Description: The OIDC sub claim allowed to assume the role
+    Default: repo:micahhausler/aws-iam-policy:ref:refs/heads/main
+
+Conditions:
+  CreateProvider: !Equals [!Ref CreateOIDCProvider, "true"]
+
+Resources:
+  GitHubOIDCProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CreateProvider
+    # Other roles may share it
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList:
+        - sts.amazonaws.com
+
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: Downloads AWS managed policies from GitHub Actions
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If
+                - CreateProvider
+                - !Ref GitHubOIDCProvider
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Ref GitHubSubject
+      Policies:
+        - PolicyName: read-managed-policies
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: iam:ListPolicies
+                Resource: "*"
+              - Effect: Allow
+                Action: iam:GetPolicyVersion
+                Resource: arn:aws:iam::aws:policy/*
+
+Outputs:
+  RoleArn:
+    Description: Value for the AWS_FIXTURES_ROLE_ARN repository variable
+    Value: !GetAtt Role.Arn
