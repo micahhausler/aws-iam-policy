@@ -15,16 +15,14 @@ Here is an example that creates a policy document using this package.
 	func main() {
 		p := policy.Policy{
 			Version: policy.VersionLatest,
-			Statements: policy.NewStatementOrSlice([]policy.Statement{
-				{
-					Sid:       "S3Access",
-					Effect:    policy.EffectAllow,
-					Principal: policy.NewAWSPrincipal("arn:aws:iam::123456789012:role/my-role"),
-					Action:    policy.NewStringOrSlice(true, "s3:ListBucket"),
-					Resource:  policy.NewStringOrSlice(true, "arn:aws:s3:::examplebucket/AWSLogs/123456789012/*"),
-				},
-			},
-		}...)
+			Statements: policy.NewStatementOrSlice(policy.Statement{
+				Sid:       "S3Access",
+				Effect:    policy.EffectAllow,
+				Principal: policy.NewAWSPrincipal("arn:aws:iam::123456789012:role/my-role"),
+				Action:    policy.NewStringOrSlice(true, "s3:GetObject"),
+				Resource:  policy.NewStringOrSlice(true, "arn:aws:s3:::examplebucket/AWSLogs/123456789012/*"),
+			}),
+		}
 		b, err := json.MarshalIndent(p, "", "  ")
 		if err != nil {
 			panic(err)
