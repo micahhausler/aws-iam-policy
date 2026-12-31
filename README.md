@@ -1,21 +1,44 @@
-# Go structures for AWS IAM Policy
+# aws-iam-policy
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/micahhausler/aws-iam-policy.svg)](https://pkg.go.dev/github.com/micahhausler/aws-iam-policy)
 [![Tests](https://github.com/micahhausler/aws-iam-policy/actions/workflows/test.yml/badge.svg)](https://github.com/micahhausler/aws-iam-policy/actions/workflows/test.yml)
 [![codecov](https://codecov.io/gh/micahhausler/aws-iam-policy/branch/main/graph/badge.svg)](https://codecov.io/gh/micahhausler/aws-iam-policy)
 
-Package policy implements types for [AWS's IAM policy grammar] and supports JSON serialization and deserialization.
-No validation is performed on the policy, so it is possible to create invalid policies.
+*Go types for reading, writing, and comparing AWS IAM policy documents.*
 
 **Note**: This package is individually maintained and not supported by Amazon, AWS, or whoever employs the author.
 
-[AWS's IAM policy grammar]: https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_grammar.html
+In the [IAM policy grammar](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_grammar.html), `Action` can be a string or a list, `Statement` an object or a list, and `Principal` the string `"*"` or an object.
+Go's `encoding/json` can't map several JSON types to one typed struct field without custom code, and by default it silently drops fields it doesn't know.
+
+The `policy` package has a type for each part of the grammar and works with `encoding/json`.
+It reads every form, keeps a string a string and a list a list when it writes the policy back, and returns an error for a statement field it doesn't know.
+[Strict decoding](#safety) does the same for the policy's top-level fields.
+
+No validation is performed on the policy's string content, so it is possible to create invalid policies that are grammatically correct, such as one with a misspelled action.
+[IAM Access Analyzer](https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-policy-validation.html) can validate the finished document.
+
+Features include:
+
+- **Order-independent comparison.** `Equal` treats two policies as the same when only the order of their statements or values differs, or when one has a string where the other has a one-item list.
+- **No third-party dependencies.** The package imports only the standard library.
+
+## Install
+
+The package needs Go 1.21 or later:
+
+```sh
+go get github.com/micahhausler/aws-iam-policy
+```
+
+## Example
+
+This program prints a bucket policy that lets CloudTrail write its logs:
 
 ```go
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 
@@ -25,117 +48,86 @@ import (
 func main() {
 	p := policy.Policy{
 		Version: policy.VersionLatest,
-		Id:      "CloudTrailBucketPolicy",
-		Statements: policy.NewStatementOrSlice([]policy.Statement{
-			{
-				Sid:       "AWSCloudTrailWrite20150319",
-				Effect:    policy.EffectAllow,
-				Principal: policy.NewServicePrincipal("cloudtrail.amazonaws.com"),
-				Action:    policy.NewStringOrSlice(false, "s3:PutObject"),
-				Resource:  policy.NewStringOrSlice(false, "arn:aws:s3:::examplebucket/AWSLogs/123456789012/*"),
-				Condition: map[string]map[string]*policy.ConditionValue{
-					"StringEquals": {
-						"s3:x-amz-acl": policy.NewConditionValueString(true, "bucket-owner-full-control"),
-					},
+		Statements: policy.NewStatementOrSlice(policy.Statement{
+			Sid:       "CloudTrailWrite",
+			Effect:    policy.EffectAllow,
+			Principal: policy.NewServicePrincipal("cloudtrail.amazonaws.com"),
+			Action:    policy.NewStringOrSlice(true, "s3:PutObject"),
+			Resource:  policy.NewStringOrSlice(true, "arn:aws:s3:::examplebucket/AWSLogs/111122223333/*"),
+			Condition: map[string]map[string]*policy.ConditionValue{
+				"StringEquals": {
+					"s3:x-amz-acl": policy.NewConditionValueString(true, "bucket-owner-full-control"),
 				},
 			},
-			{
-				Sid:       "AWSCloudTrailAclCheck20150319",
-				Effect:    policy.EffectAllow,
-				Principal: policy.NewServicePrincipal("cloudtrail.amazonaws.com"),
-				Action:    policy.NewStringOrSlice(true, "s3:GetBucketAcl"),
-				Resource:  policy.NewStringOrSlice(true, "arn:aws:s3:::examplebucket"),
-			},
-		}...),
+		}),
 	}
-	out, _ := json.MarshalIndent(p, "", "\t")
+	out, err := json.MarshalIndent(p, "", "  ")
+	if err != nil {
+		panic(err)
+	}
 	fmt.Println(string(out))
 }
 ```
-will output
+
 ```json
 {
-	"Id": "CloudTrailBucketPolicy",
-	"Statement": [
-		{
-			"Action": [
-				"s3:PutObject"
-			],
-			"Condition": {
-				"StringEquals": {
-					"s3:x-amz-acl": "bucket-owner-full-control"
-				}
-			},
-			"Effect": "Allow",
-			"Principal": {
-				"Service": "cloudtrail.amazonaws.com"
-			},
-			"Resource": [
-				"arn:aws:s3:::examplebucket/AWSLogs/123456789012/*"
-			],
-			"Sid": "AWSCloudTrailWrite20150319"
-		},
-		{
-			"Action": "s3:GetBucketAcl",
-			"Effect": "Allow",
-			"Principal": {
-				"Service": "cloudtrail.amazonaws.com"
-			},
-			"Resource": "arn:aws:s3:::examplebucket",
-			"Sid": "AWSCloudTrailAclCheck20150319"
-		}
-	],
-	"Version": "2012-10-17"
+  "Statement": [
+    {
+      "Action": "s3:PutObject",
+      "Condition": {
+        "StringEquals": {
+          "s3:x-amz-acl": "bucket-owner-full-control"
+        }
+      },
+      "Effect": "Allow",
+      "Principal": {
+        "Service": "cloudtrail.amazonaws.com"
+      },
+      "Resource": "arn:aws:s3:::examplebucket/AWSLogs/111122223333/*",
+      "Sid": "CloudTrailWrite"
+    }
+  ],
+  "Version": "2012-10-17"
 }
 ```
 
+Each `true` writes a single value as a string instead of a list.
+
 ## Safety
 
-Because the `Statement` of an IAM policy can be either an object or a list of
-objects, a custom `UnmarshalJSON()` method is implemented. Go's JSON decoder
-does not support passing decoding options such as `DisallowUnknownFields`
-([golang/go#41144]). In order to fail closed, the custom `UnmarshalJSON()`
-function on `Statement` sets `DisallowUnknownFields` when deserializing the
-incoming JSON.
+An unknown field inside a statement is always an error, so a misspelled or new field such as `Actoin` isn't silently dropped.
+Go doesn't pass decoder options such as `DisallowUnknownFields` to a custom `UnmarshalJSON` method ([golang/go#41144](https://github.com/golang/go/issues/41144)), so the package sets that option itself for statements.
 
-[golang/go#41144]: https://github.com/golang/go/issues/41144
-
-For the outer `Policy`, you can use strict JSON decoding functionality to
-ensure that the JSON document has a valid structure according to this package.
-
-If you are modifying an existing policy document, or if you are using a policy
-document that you did not create, you can enable strict decoding by setting the
-`DisallowUnknownFields` field on a custom `json.Decoder`.
-
-The following example will fail because the JSON document has a hypothetical
-new field `"Foo"` that is not part of the IAM policy statement grammar.
+`json.Unmarshal` ignores unknown fields at the top level of the policy.
+A program that modifies an existing policy, or reads one it didn't create, should use a decoder with `DisallowUnknownFields` set.
+This example fails because `"Foo"` isn't part of the policy grammar:
 
 ```go
-invalidPolicyJSON := []byte(`{
-  "Id": "CloudTrailBucketPolicy",
+invalidPolicyJSON := `{
+  "Version": "2012-10-17",
   "Foo": "hypothetical new field",
   "Statement": [
     {
-      "Sid": "AWSCloudTrailWrite20150319",
       "Effect": "Allow",
       "Principal": {
         "Service": "cloudtrail.amazonaws.com"
       },
       "Action": "s3:PutObject",
-      "Resource": "arn:aws:s3:::examplebucket/AWSLogs/123456789012/*"
+      "Resource": "arn:aws:s3:::examplebucket/AWSLogs/111122223333/*"
     }
   ]
-}`)
+}`
 var p policy.Policy
-decoder := json.NewDecoder(bytes.NewBuffer(invalidPolicyJSON))
+decoder := json.NewDecoder(strings.NewReader(invalidPolicyJSON))
 decoder.DisallowUnknownFields()
-err := decoder.Decode(&p)
-if err != nil {
-  fmt.Println(err)
+if err := decoder.Decode(&p); err != nil {
+	fmt.Println(err)
 }
 // Output:
 // json: unknown field "Foo"
 ```
+
+Neither way of decoding reports an unknown principal type inside `Principal`, which is dropped.
 
 ## License
 
